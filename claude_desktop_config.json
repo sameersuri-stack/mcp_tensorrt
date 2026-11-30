@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "tensorrt-optimizer": {
+      "command": "C:\\mcp_tensorrt\\venv312\\Scripts\\python.exe",
+      "args": ["C:\\mcp_tensorrt\\server.py"]
+    }
+  }
+}
