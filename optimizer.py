@@ -56,6 +56,19 @@ def build_engine(onnx_file_path, engine_file_path, use_fp16=True):
         config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, 1 << 28)  # 256 MB
     except Exception as e:
         log(f"[Warn] Could not set workspace limit: {e}")
+    # Fix dynamic shapes: pin dynamic dimensions (e.g. batch size) to 1
+    profile = builder.create_optimization_profile()
+    has_dynamic = False
+    for i in range(network.num_inputs):
+        tensor = network.get_input(i)
+        shape = tuple(tensor.shape)
+        if any(d < 0 for d in shape):
+            fixed = tuple(1 if d < 0 else d for d in shape)
+            profile.set_shape(tensor.name, fixed, fixed, fixed)
+            has_dynamic = True
+            log(f"[Info] Dynamic input '{tensor.name}' {shape} fixed to {fixed}")
+    if has_dynamic:
+        config.add_optimization_profile(profile)
 
     if use_fp16:
         try:
@@ -91,11 +104,18 @@ def benchmark_engine(engine_file_path, dummy_iterations=100):
         raise RuntimeError("Could not load the engine file.")
     context = engine.create_execution_context()
     stream = cp.cuda.Stream(non_blocking=True)
+    # Resolve dynamic input shapes to 1 before allocating buffers
+    for i in range(engine.num_io_tensors):
+        name = engine.get_tensor_name(i)
+        if engine.get_tensor_mode(name) == trt.TensorIOMode.INPUT:
+            shape = tuple(engine.get_tensor_shape(name))
+            if any(d < 0 for d in shape):
+                context.set_input_shape(name, tuple(1 if d < 0 else d for d in shape))
 
     buffers = {}
     for i in range(engine.num_io_tensors):
         name = engine.get_tensor_name(i)
-        shape = tuple(engine.get_tensor_shape(name))
+        shape = tuple(context.get_tensor_shape(name))
         if any(d < 0 for d in shape):
             raise ValueError(f"Dynamic shape on '{name}' is not supported yet: {shape}")
         dtype = _DTYPES[engine.get_tensor_dtype(name)]
