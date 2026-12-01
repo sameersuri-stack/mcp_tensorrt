@@ -107,7 +107,7 @@ def benchmark_model(engine_path: str, iterations: int = 100) -> str:
 
 
 @mcp.tool()
-def compare_performance(onnx_path: str, iterations: int = 100) -> str:
+def compare_performance(onnx_path: str, iterations: int = 1000) -> str:
     """
     Compares the original ONNX model (run with ONNX Runtime on the GPU) against
     its compiled TensorRT engine, and reports latency, throughput and speedup.
